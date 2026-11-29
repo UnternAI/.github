@@ -14,6 +14,7 @@ Modes:
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -26,13 +27,17 @@ REASON_NO_VERIFY = "Untern rule: never skip hooks with --no-verify. Fix what the
 
 
 def current_branch(cwd: str | None = None) -> str:
-    out = subprocess.run(["git", "symbolic-ref", "--short", "-q", "HEAD"], capture_output=True, text=True, cwd=cwd)
+    try:
+        out = subprocess.run(["git", "symbolic-ref", "--short", "-q", "HEAD"], capture_output=True, text=True,
+                             cwd=cwd, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return ""  # unknown directory: decide from the refspecs alone
     return out.stdout.strip()
 
 
 def _segments(command: str) -> list[list[str]]:
-    """Split a shell line on ;, &&, || and | into argv lists (best effort)."""
-    parts = re.split(r"\s*(?:&&|\|\||;|\|)\s*", command)
+    """Split a shell script on newlines, ;, &&, || and | into argv lists (best effort)."""
+    parts = re.split(r"\s*(?:&&|\|\||;|\||\n)\s*", command)
     argvs = []
     for part in parts:
         try:
@@ -44,16 +49,38 @@ def _segments(command: str) -> list[list[str]]:
     return argvs
 
 
-def _git_args(argv: list[str]) -> list[str] | None:
-    """Return the args after `git` (skipping `-C dir`, `-c k=v`), or None if not a git command."""
+# git global options that take a separate value (`git -C dir`, `git -c k=v`, `git --git-dir dir`).
+_GLOBAL_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env",
+                      "--super-prefix", "--list-cmds"}
+
+
+def _git_args(argv: list[str]) -> tuple[list[str], str | None] | None:
+    """Return (args after git and its global options, `-C` directory or None), or None if not git."""
     while argv and "=" in argv[0] and not argv[0].startswith("-"):
         argv = argv[1:]  # env assignments: FOO=1 git push
     if not argv or argv[0].rsplit("/", 1)[-1] != "git":
         return None
-    args = argv[1:]
-    while args and args[0] in ("-C", "-c"):
-        args = args[2:]
-    return args
+    args, chdir = argv[1:], None
+    while args and args[0].startswith("-"):
+        opt = args[0]
+        if opt in _GLOBAL_WITH_VALUE:
+            if opt == "-C" and len(args) > 1:
+                chdir = args[1] if chdir is None else os.path.join(chdir, args[1])
+            args = args[2:]
+        else:
+            args = args[1:]  # --no-pager, -p, --bare, --git-dir=x, ...
+    return args, chdir
+
+
+def _short_flags(arg: str, stop: str) -> str:
+    """Letters of a short-option cluster up to the first one that takes a value (`-uf` -> "uf")."""
+    if not re.fullmatch(r"-[A-Za-z]+", arg):
+        return ""
+    letters = arg[1:]
+    for i, ch in enumerate(letters):
+        if ch in stop:
+            return letters[: i + 1]
+    return letters
 
 
 def _dest(refspec: str) -> str:
@@ -62,32 +89,51 @@ def _dest(refspec: str) -> str:
     return dest.removeprefix("refs/heads/")
 
 
+def _switch_target(sub: str, rest: list[str]) -> str | None:
+    """Branch a `git switch` / `git checkout` would leave HEAD on, if it can be read from argv."""
+    if sub not in ("switch", "checkout"):
+        return None
+    for i, arg in enumerate(rest):
+        if arg in ("-c", "-C", "-b", "-B", "--create", "--force-create") and i + 1 < len(rest):
+            return rest[i + 1]
+    positional = [a for a in rest if not a.startswith("-")]
+    return positional[0] if positional and positional[0] != "--" else None
+
+
 def check(command: str, cwd: str | None = None) -> str | None:
     """Return the reason the command is blocked, or None."""
+    branch: str | None = None  # set when an earlier command in the same script switches branch
     for argv in _segments(command):
-        args = _git_args(argv)
-        if args is None or not args:
+        parsed = _git_args(argv)
+        if parsed is None or not parsed[0]:
             continue
+        args, chdir = parsed
+        where = os.path.join(cwd or ".", chdir) if chdir else cwd
         sub, rest = args[0], args[1:]
-        if "--no-verify" in rest and sub in ("push", "commit", "merge", "rebase", "am"):
+        target = _switch_target(sub, rest)
+        if target and not chdir:
+            branch = target
+        if "--no-verify" in rest and sub in ("push", "commit", "merge", "rebase", "am", "cherry-pick"):
             return REASON_NO_VERIFY
+        if sub == "commit" and any("n" in _short_flags(a, "mFCct") for a in rest):
+            return REASON_NO_VERIFY  # commit -n skips hooks too
         if sub != "push":
             continue
         flags = [a for a in rest if a.startswith("-")]
-        if any(f in ("-f", "--force", "--force-with-lease", "--force-if-includes") or f.startswith("--force")
-               for f in flags):
+        if any(f.startswith("--force") or "f" in _short_flags(f, "o") for f in flags):
             return REASON_FORCE
         positional = [a for a in rest if not a.startswith("-")]
-        if any(a.startswith("+") for a in positional[1:]):
-            return REASON_FORCE
         refspecs = positional[1:]
+        if any(r.startswith("+") for r in refspecs):
+            return REASON_FORCE
+        def on_protected() -> bool:
+            return (branch if (branch and not chdir) else current_branch(where)) in PROTECTED
+
         if refspecs:
             dests = {_dest(r) for r in refspecs}
-            if dests & PROTECTED or ("HEAD" in dests and current_branch(cwd) in PROTECTED):
-                return REASON_MAIN
-        elif "--all" in flags or "--mirror" in flags:
-            return REASON_MAIN
-        elif current_branch(cwd) in PROTECTED:
+            if dests & PROTECTED or "" in dests or ("HEAD" in dests and on_protected()):
+                return REASON_MAIN  # "" is the matching refspec `:`, which pushes main too
+        elif "--all" in flags or "--mirror" in flags or on_protected():
             return REASON_MAIN
     return None
 
