@@ -19,3 +19,31 @@ Org rules: UnternAI/untern-org AGENTS.md
 # AGENTS.md
 
 Rules specific to `.github`.
+
+<!-- untern:review-rule -->
+## Code Review Rules
+
+Every reviewer of a pull request in the UnternAI org follows these rules: Codex, CodeRabbit, agents and
+people. Source: UnternAI/untern-org `AGENTS.md`; `scripts/branch_rule.py` copies this block into every
+repo, so change it there.
+
+Report only findings worth a change, each with the file, the line and a concrete failure. Skip style that a
+formatter or linter catches, and skip praise.
+
+P0, blocks the merge:
+- A check made to pass instead of fixed: an added `# noqa`, `# type: ignore`, `@ts-ignore`,
+  `eslint-disable`, `as any`, skipped or focused test, `|| true`, `--no-verify` or `verify=False` without a
+  matching `.loosening-allowlist.json` entry. Also the quiet forms: a deleted or weakened assertion, a
+  lowered threshold, an `except` that swallows the error, a mock that replaces the code under test.
+- A secret, token, customer record or real personal data in code, tests, fixtures or logs.
+- A bug that breaks behaviour, loses or corrupts data, or opens a security hole.
+- A product repo that imports another product, or copies logic that belongs in `untern-common*` or
+  `untern-sdk-*` (report a `Shared Need` instead).
+
+P1, fix before the merge or say in the PR why not:
+- New or changed behaviour without a test, or a test that cannot fail.
+- CI that runs on a push to `dev` or `main`, or a deploy that runs outside a `v*` tag or a manual dispatch.
+- A hard-coded UI string, `lang` attribute or currency, or language-specific logic outside a locale module.
+- A dependency version edited by hand, or a manifest change without its lockfile.
+- A name that breaks the `untern` naming rules.
+<!-- /untern:review-rule -->
