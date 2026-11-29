@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Block git commands that break the UnternAI branch rule, for any agent harness (stdlib only).
 
-Blocked: pushing to `main` (or a bare `git push` while on `main`), force pushes, and `--no-verify`.
+Blocked: pushing to `main` (or a bare push while on `main`), force pushes, and skipping hooks.
 Repos whose default branch is `main` by design (`untern-vault`, `untern-radar`) still never take direct
 pushes: changes go through a PR.
 
