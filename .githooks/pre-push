@@ -1,0 +1,4 @@
+#!/bin/sh
+# UnternAI branch rule for every harness and for people: never push to main.
+# Installed by `python3 scripts/install.py repo <path> --git-hooks` (sets core.hooksPath to .githooks).
+exec python3 "$(dirname "$0")/guard.py" --pre-push "$@"
