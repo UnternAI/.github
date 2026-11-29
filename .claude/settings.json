@@ -6,5 +6,16 @@
       "Bash(git push --force:*)",
       "Bash(git push -f:*)"
     ]
+  },
+  "extraKnownMarketplaces": {
+    "untern": {
+      "source": {
+        "source": "github",
+        "repo": "UnternAI/untern-skills"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "untern@untern": true
   }
 }
