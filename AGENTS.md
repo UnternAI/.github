@@ -9,7 +9,7 @@
 <!-- /untern:branch-rule -->
 
 <!-- untern:agent-kit -->
-Agent kit: this repo's skill is `.agents/skills/ghkit/SKILL.md` (Codex, Cursor, Antigravity, Orca;
+Agent kit: this repo's skill is `.agents/skills/github/SKILL.md` (Codex, Cursor, Antigravity, Orca;
 linked for Claude Code in `.claude/skills/`). Plugins `untern` come from `UnternAI/untern-skills`
 and are enabled in `.claude/settings.json`. Update the skill when run or check commands change.
 <!-- /untern:agent-kit -->
