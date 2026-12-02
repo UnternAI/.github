@@ -253,7 +253,7 @@ jobs:
           header="http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth}"
           # The release is already published, so a failed sync warns instead of failing the jobs chained on `tag`.
           not_synced() {
-            echo "::warning::dev was not synced with ${TAG}: $1. Run: git switch dev && git merge origin/main"
+            echo "::warning::dev was not synced with ${TAG}: $1. Open a PR from main into dev and merge it with a merge commit."
             echo "- dev not synced with \`${TAG}\`: $1" >> "${GITHUB_STEP_SUMMARY}"
           }
           if ! git -c "${header}" fetch --no-tags origin +refs/heads/dev:refs/remotes/origin/dev; then

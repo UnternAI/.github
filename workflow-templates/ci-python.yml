@@ -13,7 +13,7 @@ jobs:
     if: ${{ !github.event.pull_request.draft }}
     uses: UnternAI/.github/.github/workflows/reusable-python-ci.yml@<commit-sha> # vX.Y.Z
     with:
-      pyright: true
+      pyright: true # needs pyright as a dev dependency (the Python templates have it)
       private-deps-app-client-id: ${{ vars.PRIVATE_DEPS_APP_CLIENT_ID }}
     secrets:
       PRIVATE_DEPS_APP_PRIVATE_KEY: ${{ secrets.PRIVATE_DEPS_APP_PRIVATE_KEY }}

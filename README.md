@@ -42,18 +42,20 @@ put nothing secret or internal here. Member-only content lives in `unternai/.git
   [Reusing workflow configurations](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations).
 - A private repo can call a reusable workflow in a public org repo (a private caller can use private and public
   workflows; a public caller only public ones). The caller repo's Actions policy must allow actions and reusable
-  workflows from `unternai`.
-- Secrets do not pass into a reusable workflow on their own. The caller must pass them (`secrets:`); the template here
-  passes exactly one secret, `PRIVATE_DEPS_APP_PRIVATE_KEY`. `GITHUB_TOKEN` in the called workflow can only lose
-  permissions.
+  workflows from `UnternAI`.
+- Secrets do not pass into a reusable workflow on their own. The caller must pass them (`secrets:`); the templates
+  here pass only `PRIVATE_DEPS_APP_PRIVATE_KEY` (`ci-ts` passes none). `GITHUB_TOKEN` in the called workflow can only
+  lose permissions.
 - Org secrets and variables do not work for private repos on GitHub Free. You need Team or higher, or set the secret
   per repo.
 
 ## Required status check `ci`
 
-The org rulesets require exactly one check named `ci`. Jobs in a reusable workflow report as
-`<caller job> / <called job>` (for example `python / python-ci`), so the caller always adds a gate job named `ci`
-(`needs: [...]`, `if: ${{ !cancelled() }}`, fails unless every child job is `success`). See `workflow-templates/ci-python.yml`.
+Each repo's ruleset requires one check named `ci` (GitHub Free enforces rulesets only on public repos). Jobs in a
+reusable workflow report as `<caller job> / <called job>` (for example `python / python-ci`), so the caller always
+adds a gate job named `ci` (`needs: [...]`, `if: ${{ !cancelled() }}`, fails unless every child job is `success`).
+See `workflow-templates/ci-python.yml`. A repo with Python and TypeScript keeps one CI workflow: both calls and one
+`ci` gate with `needs: [python, ts]`.
 
 ## Releasing (`release.yml`)
 
@@ -63,7 +65,8 @@ merged release PR `dev` → `main`) or a manual dispatch:
 1. `scripts/compute_next_version.py` reads the commits since the last `vX.Y.Z` tag. Merge commits and
    `chore(release): vX.Y.Z` commits do not count. Breaking (`type!:` or a `BREAKING CHANGE:` footer) bumps major, or
    minor while on `0.x`; `feat` bumps minor; any other commit bumps patch. With no tag yet, the first release is the
-   manifest version. Nothing new since the last tag: no release, and the `tag` output is empty.
+   manifest version. The manifest version is also a floor: to leave `0.x`, set it to `1.0.0` in a PR. Nothing new
+   since the last tag: no release, and the `tag` output is empty.
 2. It prepends the section to `CHANGELOG.md` and bumps the manifest: the first of `VERSION`, `pyproject.toml`
    (`uv version`, which updates `uv.lock` when there is one) or `package.json` (input `manifest` to choose).
    `sync-command` copies the version into more tracked files (`Cargo.toml`, `app.json`).
