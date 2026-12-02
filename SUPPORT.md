@@ -1,13 +1,10 @@
 # Getting help
 
-| You want to… | Go to |
+| You want to | Go to |
 |---|---|
-| Report a bug in one of our public repositories | Open an issue in that repository using the Bug report form |
-| Suggest a feature or improvement | Open an issue using the Feature request form |
-| Report a security vulnerability | Do not open an issue. Follow the [Security Policy](https://github.com/unternai/.github/blob/main/SECURITY.md) |
-| Report a Code of Conduct concern | Email [conduct@untern.ai](mailto:conduct@untern.ai) |
-| Get help with an Untern product or account | Email [support@untern.ai](mailto:support@untern.ai) or visit [untern.ai](https://untern.ai) |
-| Anything else (partnerships, press, careers) | [untern.ai](https://untern.ai) |
+| Report a bug or ask for a feature in a repository | Open an issue there with the Bug report or Feature request form. Team members track work in Linear, team `UNT` |
+| Report a security vulnerability | Not an issue: follow the [Security Policy](https://github.com/UnternAI/.github/blob/HEAD/SECURITY.md) |
+| Report a Code of Conduct concern | Email [contacts@untern.ai](mailto:contacts@untern.ai) |
+| Get help with an Untern product or account, or anything else (partnerships, press, careers) | Email [contacts@untern.ai](mailto:contacts@untern.ai) or see [untern.ai](https://untern.ai) |
 
-GitHub issues are not monitored around the clock, and are best effort for open-source projects. Do not
-include secrets, API keys or personal data in issues.
+Issues are answered on business days. Never put secrets, API keys or personal data in an issue.

@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for the suggestion! Describe the problem first — it helps us find the best solution.
+        Describe the problem first, then the solution you have in mind.
   - type: textarea
     id: problem
     attributes:
@@ -35,8 +35,8 @@ body:
       label: How important is this to you?
       options:
         - Nice to have
-        - Important — a workaround exists
-        - Blocking — no workaround
+        - "Important: a workaround exists"
+        - "Blocking: no workaround"
       default: 0
     validations:
       required: true

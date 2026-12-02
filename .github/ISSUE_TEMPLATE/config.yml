@@ -1,11 +1,14 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Team work (members)
+    url: https://linear.app/unternai/team/UNT/all
+    about: Team members plan and track work in Linear, team UNT, not in GitHub issues.
   - name: Report a security vulnerability
-    url: https://github.com/unternai/.github/blob/main/SECURITY.md
-    about: Please report vulnerabilities privately (security@untern.ai or GitHub private vulnerability reporting), never in a public issue.
+    url: https://github.com/UnternAI/.github/blob/HEAD/SECURITY.md
+    about: Report it privately to contacts@untern.ai, never in a public issue.
   - name: Product or account support
-    url: https://untern.ai
-    about: For help with Untern products or your account, contact support@untern.ai.
+    url: https://github.com/UnternAI/.github/blob/HEAD/SUPPORT.md
+    about: For help with Untern products or your account, email contacts@untern.ai.
   - name: Code of Conduct concern
-    url: https://github.com/unternai/.github/blob/main/CODE_OF_CONDUCT.md
-    about: Report conduct concerns privately to conduct@untern.ai.
+    url: https://github.com/UnternAI/.github/blob/HEAD/CODE_OF_CONDUCT.md#reporting
+    about: Report conduct concerns privately to contacts@untern.ai.
