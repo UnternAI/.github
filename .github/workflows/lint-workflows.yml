@@ -1,13 +1,11 @@
-# Lints the reusable workflows and workflow templates in this repository with actionlint
-# (shellcheck is preinstalled on ubuntu-latest, so `run:` scripts are checked too).
+# This repository's CI: actionlint on the reusable workflows and workflow templates (shellcheck is
+# preinstalled on ubuntu-latest, so `run:` scripts are checked too), then the unit tests of scripts/.
 # The job is named `ci` so this repository satisfies the org ruleset's required status check `ci`.
 # No path filters on purpose: a required check that never runs would block every pull request.
 name: Lint workflows
 
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -33,5 +31,13 @@ jobs:
         with:
           enable-cache: false
 
+      # actionlint 1.7.12 does not know the documented job.workflow_repository and job.workflow_sha (GitHub
+      # changelog 2026-09-03; rhysd/actionlint#707), which release.yml uses. The -ignore matches only those two.
       - name: Run actionlint
-        run: uvx --from actionlint-py==1.7.12.25 actionlint -color .github/workflows/*.yml workflow-templates/*.yml
+        run: >-
+          uvx --from actionlint-py==1.7.12.25 actionlint -color
+          -ignore 'property "workflow_(repository|sha)" is not defined in object type \{check_run_id: number;'
+          .github/workflows/*.yml workflow-templates/*.yml
+
+      - name: Unit tests (scripts/)
+        run: python3 -m unittest discover -s tests

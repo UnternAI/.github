@@ -1,0 +1,7 @@
+{
+  "name": "Untern Release",
+  "description": "On a push to main, calls the org's release workflow: next SemVer from Conventional Commits, CHANGELOG.md, manifest bump, tag, GitHub Release, and main synced back into dev.",
+  "iconName": "octicon tag",
+  "categories": ["Deployment"],
+  "filePatterns": ["^CHANGELOG\\.md$", "^VERSION$", "^pyproject\\.toml$", "^package\\.json$"]
+}
