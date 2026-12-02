@@ -1,6 +1,6 @@
 {
   "name": "Untern Python CI",
-  "description": "uv sync --locked, ruff check, ruff format --check and pytest via the org reusable workflow, gated by a single required `ci` check.",
+  "description": "Calls the org's reusable Python CI (uv sync --locked, ruff, pyright, pytest) on pull requests into dev and main, gated by the single required `ci` check.",
   "iconName": "octicon checklist",
   "categories": ["Continuous integration", "Python"],
   "filePatterns": ["^pyproject\\.toml$", "^uv\\.lock$"]

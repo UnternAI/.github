@@ -20,6 +20,17 @@ Org rules: UnternAI/untern-org AGENTS.md
 
 Rules specific to `.github`.
 
+- This repo is public and every org repo runs its workflows: no secret, internal name or customer data here.
+- Check before a PR (CI runs the same): actionlint on `.github/workflows/*.yml` and `workflow-templates/*.yml`
+  (command in `README.md`), then `python3 -m unittest discover -s tests`.
+- `release.yml` checks out `scripts/compute_next_version.py` from the same commit (`job.workflow_sha`). Change the
+  two together, and keep the script stdlib-only and Python 3.9+.
+- Reusable workflows are called by many repos: a new input needs a default that keeps today's behaviour. Never
+  rename or remove an input, output or file that a caller uses; add a new one instead.
+- `workflow-templates/` holds thin callers of about 25 lines: `pull_request` into `dev`/`main`, drafts skipped,
+  `concurrency` with `cancel-in-progress`, least-privilege `permissions`, one `ci` gate job (the release caller
+  runs on a push to `main` and never cancels).
+
 <!-- untern:review-rule -->
 ## Code Review Rules
 

@@ -1,0 +1,25 @@
+# CI for a pnpm TypeScript repo: calls UnternAI/.github ci-ts.yml. `ci` is the only required check.
+# Pin: replace <commit-sha> and vX.Y.Z with the latest UnternAI/.github release (Dependabot bumps both).
+name: CI
+on:
+  pull_request:
+    branches: [dev, main]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.event.pull_request.number }}", cancel-in-progress: true }
+
+jobs:
+  ts:
+    if: ${{ !github.event.pull_request.draft }}
+    uses: UnternAI/.github/.github/workflows/ci-ts.yml@<commit-sha> # vX.Y.Z
+    with:
+      pack: false # true for a package published to GitHub Packages
+
+  ci: # the gate: fails unless every needed job succeeded
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
+    needs: [ts]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env: { RESULTS: "${{ toJSON(needs.*.result) }}" }
+        run: jq -e 'all(.[]; . == "success")' <<< "${RESULTS}"

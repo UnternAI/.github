@@ -1,0 +1,273 @@
+# Reusable release workflow: the one release flow of the UnternAI org (untern-org AGENTS.md section 3,
+# "Releasing"). It replaces each repository's own release.yml and scripts/compute_next_version.py.
+#
+# On a push to `main` (the merged release PR dev -> main) or a manual dispatch on `main`:
+#   1. computes the next vX.Y.Z from the Conventional Commits since the last tag (scripts/compute_next_version.py);
+#      nothing releasable since the last tag means no release and an empty `tag` output;
+#   2. prepends the section to CHANGELOG.md and bumps the one manifest: VERSION, pyproject.toml (`uv version`,
+#      which also updates uv.lock when there is one) or package.json; `sync-command` can copy the version
+#      into more files (Cargo.toml, app.json);
+#   3. commits `chore(release): vX.Y.Z` to `main`, creates the tag and the GitHub Release;
+#   4. syncs `main` back into `dev` (fast-forward when dev has not moved).
+#
+# A tag created with GITHUB_TOKEN starts no workflow, so build and deploy jobs chain on the `tag` output in the
+# caller's run (see workflow-templates/release.yml):
+#
+#   jobs:
+#     release:
+#       permissions:
+#         contents: write
+#       uses: UnternAI/.github/.github/workflows/release.yml@<commit SHA> # vX.Y.Z
+#     image:
+#       needs: release
+#       if: needs.release.outputs.tag != ''
+#       ...
+#
+# The release script is checked out from UnternAI/.github at the commit the caller pinned (`job.workflow_sha`,
+# docs.github.com contexts reference, "job context"), so the script and this file always match.
+name: Release
+
+on:
+  workflow_call:
+    inputs:
+      bump:
+        description: auto (from Conventional Commits), patch, minor or major. Pass the dispatch input through.
+        type: string
+        default: auto
+      manifest:
+        description: Version manifest at the repository root, auto finds the first of VERSION, pyproject.toml, package.json.
+        type: string
+        default: auto
+      sync-command:
+        description: >-
+          Optional shell command run after the manifest bump, with VERSION (X.Y.Z) in its environment, to copy the
+          version into other tracked files (for example `python3 scripts/sync_version.py`). Changed tracked
+          files are committed with the release.
+        type: string
+        default: ""
+      private-deps-app-client-id:
+        description: >-
+          Optional. Client ID of the org GitHub App that reads private uv git dependencies, needed when
+          `uv version` re-locks a project that has them. Same App as reusable-python-ci.yml.
+        type: string
+        default: ""
+    secrets:
+      PRIVATE_DEPS_APP_PRIVATE_KEY:
+        description: Private key of that GitHub App. Only needed with private-deps-app-client-id.
+        required: false
+    outputs:
+      tag:
+        description: The released tag (vX.Y.Z); empty when nothing was released.
+        value: ${{ jobs.release.outputs.tag }}
+      version:
+        description: The released version (X.Y.Z); empty when nothing was released.
+        value: ${{ jobs.release.outputs.version }}
+      sha:
+        description: The commit the tag points at; empty when nothing was released.
+        value: ${{ jobs.release.outputs.sha }}
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: release
+    # Only from main. The release commit itself starts no run (GITHUB_TOKEN pushes never do); the message check
+    # is a second guard for pushes made with another token.
+    if: github.ref == 'refs/heads/main' && !startsWith(github.event.head_commit.message, 'chore(release):')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.semver.outputs.tag }}
+      version: ${{ steps.semver.outputs.version }}
+      sha: ${{ steps.publish.outputs.sha }}
+    steps:
+      - name: Check out main with full history and tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Check out the release script at the pinned UnternAI/.github commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .untern-release-tools
+          sparse-checkout: scripts/compute_next_version.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Find the version manifest
+        id: manifest
+        env:
+          MANIFEST: ${{ inputs.manifest }}
+        run: |
+          set -euo pipefail
+          file="${MANIFEST}"
+          if [ "${file}" = "auto" ]; then
+            file=""
+            for candidate in VERSION pyproject.toml package.json; do
+              if [ -f "${candidate}" ]; then file="${candidate}"; break; fi
+            done
+          fi
+          case "${file}" in
+            VERSION | pyproject.toml | package.json) ;;
+            "") echo "::error::No VERSION, pyproject.toml or package.json at the repository root."; exit 1 ;;
+            *) echo "::error::manifest must be auto, VERSION, pyproject.toml or package.json, not '${file}'."; exit 1 ;;
+          esac
+          if [ ! -f "${file}" ]; then
+            echo "::error::${file} not found at the repository root."
+            exit 1
+          fi
+          echo "file=${file}" >> "${GITHUB_OUTPUT}"
+
+      - name: Set up uv
+        if: steps.manifest.outputs.file == 'pyproject.toml'
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          # No cache: a release must not depend on caches written by other refs.
+          enable-cache: false
+
+      - name: Mint token for private git dependencies
+        id: app-token
+        if: steps.manifest.outputs.file == 'pyproject.toml' && inputs.private-deps-app-client-id != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.private-deps-app-client-id }}
+          private-key: ${{ secrets.PRIVATE_DEPS_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-contents: read
+
+      - name: Compute the next version and update CHANGELOG.md
+        id: semver
+        env:
+          BUMP: ${{ inputs.bump }}
+          MANIFEST: ${{ steps.manifest.outputs.file }}
+          TOOL: .untern-release-tools/scripts/compute_next_version.py
+        run: |
+          set -euo pipefail
+          git tag --list 'v*' > "${RUNNER_TEMP}/all-tags.txt"
+          git tag --points-at HEAD --list 'v*' > "${RUNNER_TEMP}/head-tags.txt"
+          latest="$(python3 "${TOOL}" --latest-from-file "${RUNNER_TEMP}/all-tags.txt")"
+          range="HEAD"
+          if [ -n "${latest}" ]; then range="${latest}..HEAD"; fi
+          git log --no-merges --format='%H%x1f%h%x1f%s%x1f%b%x00' "${range}" > "${RUNNER_TEMP}/log-records.bin"
+
+          case "${MANIFEST}" in
+            VERSION) manifest_args=(--version-file VERSION) ;;
+            package.json) manifest_args=(--package-json package.json) ;;
+            pyproject.toml)
+              current="$(uv version --short)"
+              manifest_args=(--base-version "${current}")
+              ;;
+          esac
+
+          python3 "${TOOL}" "${manifest_args[@]}" \
+            --all-tags-file "${RUNNER_TEMP}/all-tags.txt" \
+            --head-tags-file "${RUNNER_TEMP}/head-tags.txt" \
+            --log-records-file "${RUNNER_TEMP}/log-records.bin" \
+            --repo-slug "${GITHUB_REPOSITORY}" \
+            --changelog-file CHANGELOG.md \
+            --release-notes-file "${RUNNER_TEMP}/release-notes.md" \
+            --bump "${BUMP}" \
+            --github-output "${GITHUB_OUTPUT}" \
+            --summary-file "${GITHUB_STEP_SUMMARY}"
+
+      - name: Bump pyproject.toml and uv.lock, then run sync-command
+        if: steps.semver.outputs.release == 'true' && steps.semver.outputs.already_tagged != 'true'
+        env:
+          MANIFEST: ${{ steps.manifest.outputs.file }}
+          VERSION: ${{ steps.semver.outputs.version }}
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          SYNC_COMMAND: ${{ inputs.sync-command }}
+        run: |
+          set -euo pipefail
+          if [ "${MANIFEST}" = "pyproject.toml" ]; then
+            if [ -n "${APP_TOKEN}" ]; then
+              echo "::add-mask::${APP_TOKEN}"
+              export GIT_CONFIG_COUNT=1
+              export GIT_CONFIG_KEY_0="url.https://x-access-token:${APP_TOKEN}@github.com/.insteadOf"
+              export GIT_CONFIG_VALUE_0="https://github.com/"
+            fi
+            if [ -f uv.lock ]; then
+              uv version --no-sync "${VERSION}"
+            else
+              uv version --frozen "${VERSION}"
+            fi
+            unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+          fi
+          if [ -n "${SYNC_COMMAND}" ]; then
+            bash -euo pipefail -c "${SYNC_COMMAND}"
+          fi
+
+      - name: Commit, tag and publish the GitHub Release
+        id: publish
+        if: steps.semver.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.semver.outputs.tag }}
+          ALREADY_TAGGED: ${{ steps.semver.outputs.already_tagged }}
+        run: |
+          set -euo pipefail
+          auth="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
+          echo "::add-mask::${auth}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if [ "${ALREADY_TAGGED}" != "true" ]; then
+            git add CHANGELOG.md
+            git add --update
+            if ! git diff --cached --quiet; then
+              git commit -m "chore(release): ${TAG}"
+              git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth}" push origin HEAD:refs/heads/main
+            fi
+          fi
+          sha="$(git rev-parse HEAD)"
+          echo "sha=${sha}" >> "${GITHUB_OUTPUT}"
+
+          notes="${RUNNER_TEMP}/release-notes.md"
+          if gh release view "${TAG}" > /dev/null 2>&1; then
+            gh release edit "${TAG}" --notes-file "${notes}"
+          elif [ "${ALREADY_TAGGED}" = "true" ]; then
+            gh release create "${TAG}" --verify-tag --title "${TAG}" --notes-file "${notes}" --latest
+          else
+            gh release create "${TAG}" --target "${sha}" --title "${TAG}" --notes-file "${notes}" --latest
+          fi
+
+      - name: Sync main back into dev
+        if: steps.semver.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.publish.outputs.sha }}
+          TAG: ${{ steps.semver.outputs.tag }}
+        run: |
+          set -euo pipefail
+          auth="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
+          echo "::add-mask::${auth}"
+          header="http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth}"
+          # The release is already published, so a failed sync warns instead of failing the jobs chained on `tag`.
+          not_synced() {
+            echo "::warning::dev was not synced with ${TAG}: $1. Run: git switch dev && git merge origin/main"
+            echo "- dev not synced with \`${TAG}\`: $1" >> "${GITHUB_STEP_SUMMARY}"
+          }
+          if ! git -c "${header}" fetch --no-tags origin +refs/heads/dev:refs/remotes/origin/dev; then
+            not_synced "could not fetch dev"
+            exit 0
+          fi
+          git checkout -B release-sync origin/dev
+          if ! git merge --no-edit -m "Merge branch 'main' into dev" "${SHA}"; then
+            if git rev-parse -q --verify MERGE_HEAD > /dev/null; then git merge --abort; fi
+            not_synced "main does not merge cleanly into dev"
+            exit 0
+          fi
+          if ! git -c "${header}" push origin release-sync:refs/heads/dev; then
+            not_synced "the push to dev was rejected"
+            exit 0
+          fi
+          echo "- dev synced with \`${TAG}\`" >> "${GITHUB_STEP_SUMMARY}"
