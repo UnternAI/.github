@@ -1,177 +1,89 @@
 #!/usr/bin/env python3
-"""Block git commands that break the UnternAI branch rule, for any agent harness (stdlib only).
-
-Blocked: pushing to `main` (or a bare push while on `main`), force pushes, and skipping hooks.
-Repos whose default branch is `main` by design (`untern-vault`, `untern-radar`) still never take direct
-pushes: changes go through a PR.
+"""Untern push guard: blocks pushes to main, force pushes and skipped hooks, for any agent harness.
 
 Modes:
     guard.py                      # Claude Code PreToolUse hook: JSON on stdin, exit 2 blocks
     guard.py --check "<command>"  # any harness or script: exit 1 and a reason when blocked
     guard.py --pre-push <remote>  # git pre-push hook: refs on stdin, exit 1 blocks
+
+The rules are in guard_rules.py next to this file; its docstring says what is blocked and how a
+command is read. This entry point stays small because it runs on every Bash call and Python compiles
+a script it runs from scratch each time, while a module's compiled code can be cached. It loads the
+rules as a module, so `guard.check`, `guard.main`, … are the rules' own (`guard.rules` is the
+module).
+
+The bytecode cache goes to PYTHONPYCACHEPREFIX when that is set, else to
+$XDG_CACHE_HOME/untern-guard (by default ~/.cache/untern-guard), never next to the source, so a
+read-only install and a repo's .githooks/ stay untouched. It is checked against the source's size
+and modification time, as for any import. If it cannot be written, there is no home directory, or
+PYTHONDONTWRITEBYTECODE (or -B) is set, nothing is written and the rules are compiled in memory. If
+the rules cannot be loaded at all, the guard blocks the command and says so.
 """
 
 from __future__ import annotations
 
-import json
 import os
-import re
-import shlex
-import subprocess
 import sys
-
-PROTECTED = {"main", "master"}
-REASON_MAIN = "Untern rule: never push to main. Push your branch and open a PR into dev."
-REASON_FORCE = "Untern rule: no force pushes. Push a new commit or a new branch instead."
-REASON_NO_VERIFY = "Untern rule: never skip hooks with --no-verify. Fix what the hook reports."
+import types
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
 
 
-def current_branch(cwd: str | None = None) -> str:
-    try:
-        out = subprocess.run(["git", "symbolic-ref", "--short", "-q", "HEAD"], capture_output=True, text=True,
-                             cwd=cwd, timeout=5)
-    except (OSError, subprocess.SubprocessError):
-        return ""  # unknown directory: decide from the refspecs alone
-    return out.stdout.strip()
-
-
-def _segments(command: str) -> list[list[str]]:
-    """Split a shell script on newlines, ;, &&, || and | into argv lists (best effort)."""
-    parts = re.split(r"\s*(?:&&|\|\||;|\||\n)\s*", command)
-    argvs = []
-    for part in parts:
+def _cache_prefix() -> str | None:
+    if sys.pycache_prefix:
+        return sys.pycache_prefix
+    base = Path(os.environ.get("XDG_CACHE_HOME", ""))
+    if not base.is_absolute():
         try:
-            argv = shlex.split(part)
-        except ValueError:
-            argv = part.split()
-        if argv:
-            argvs.append(argv)
-    return argvs
+            base = Path.home() / ".cache"
+        except (KeyError, RuntimeError):  # no home directory
+            return None
+        if not base.is_absolute():
+            return None
+    return str(base / "untern-guard")
 
 
-# git global options that take a separate value (`git -C dir`, `git -c k=v`, `git --git-dir dir`).
-_GLOBAL_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env",
-                      "--super-prefix", "--list-cmds"}
+class _RulesLoader(SourceFileLoader):
+    """Loads guard_rules.py with its bytecode cache in _cache_prefix()."""
+
+    def get_code(self, fullname: str) -> types.CodeType:
+        prefix = _cache_prefix()
+        saved = sys.pycache_prefix, sys.dont_write_bytecode
+        sys.pycache_prefix = prefix
+        sys.dont_write_bytecode = saved[1] or prefix is None  # never next to the source
+        try:
+            return super().get_code(fullname)
+        finally:
+            sys.pycache_prefix, sys.dont_write_bytecode = saved
 
 
-def _git_args(argv: list[str]) -> tuple[list[str], str | None] | None:
-    """Return (args after git and its global options, `-C` directory or None), or None if not git."""
-    while argv and "=" in argv[0] and not argv[0].startswith("-"):
-        argv = argv[1:]  # env assignments: FOO=1 git push
-    if not argv or argv[0].rsplit("/", 1)[-1] != "git":
-        return None
-    args, chdir = argv[1:], None
-    while args and args[0].startswith("-"):
-        opt = args[0]
-        if opt in _GLOBAL_WITH_VALUE:
-            if opt == "-C" and len(args) > 1:
-                chdir = args[1] if chdir is None else os.path.join(chdir, args[1])
-            args = args[2:]
-        else:
-            args = args[1:]  # --no-pager, -p, --bare, --git-dir=x, ...
-    return args, chdir
+def _load_rules() -> types.ModuleType:
+    loader = _RulesLoader(
+        "untern_guard_rules", str(Path(__file__).resolve().with_name("guard_rules.py"))
+    )
+    module = types.ModuleType(loader.name)
+    module.__file__, module.__loader__ = loader.path, loader
+    loader.exec_module(module)
+    return module
 
 
-def _short_flags(arg: str, stop: str) -> str:
-    """Letters of a short-option cluster up to the first one that takes a value (`-uf` -> "uf")."""
-    if not re.fullmatch(r"-[A-Za-z]+", arg):
-        return ""
-    letters = arg[1:]
-    for i, ch in enumerate(letters):
-        if ch in stop:
-            return letters[: i + 1]
-    return letters
+try:
+    rules = _load_rules()
+except Exception as e:
+    if __name__ != "__main__":
+        raise
+    if sys.stderr is not None:
+        sys.stderr.write(
+            f"Untern guard: cannot load guard_rules.py next to {__file__} "
+            f"({type(e).__name__}: {e}); not running this command. Reinstall the guard.\n"
+        )
+    sys.exit(1 if sys.argv[1:2] in (["--check"], ["--pre-push"]) else 2)
 
 
-def _dest(refspec: str) -> str:
-    ref = refspec.lstrip("+")
-    dest = ref.split(":", 1)[1] if ":" in ref else ref
-    return dest.removeprefix("refs/heads/")
-
-
-def _switch_target(sub: str, rest: list[str]) -> str | None:
-    """Branch a `git switch` / `git checkout` would leave HEAD on, if it can be read from argv."""
-    if sub not in ("switch", "checkout"):
-        return None
-    for i, arg in enumerate(rest):
-        if arg in ("-c", "-C", "-b", "-B", "--create", "--force-create") and i + 1 < len(rest):
-            return rest[i + 1]
-    positional = [a for a in rest if not a.startswith("-")]
-    return positional[0] if positional and positional[0] != "--" else None
-
-
-def check(command: str, cwd: str | None = None) -> str | None:
-    """Return the reason the command is blocked, or None."""
-    branch: str | None = None  # set when an earlier command in the same script switches branch
-    for argv in _segments(command):
-        parsed = _git_args(argv)
-        if parsed is None or not parsed[0]:
-            continue
-        args, chdir = parsed
-        where = os.path.join(cwd or ".", chdir) if chdir else cwd
-        sub, rest = args[0], args[1:]
-        target = _switch_target(sub, rest)
-        if target and not chdir:
-            branch = target
-        if "--no-verify" in rest and sub in ("push", "commit", "merge", "rebase", "am", "cherry-pick"):
-            return REASON_NO_VERIFY
-        if sub == "commit" and any("n" in _short_flags(a, "mFCct") for a in rest):
-            return REASON_NO_VERIFY  # commit -n skips hooks too
-        if sub != "push":
-            continue
-        flags = [a for a in rest if a.startswith("-")]
-        if any(f.startswith("--force") or "f" in _short_flags(f, "o") for f in flags):
-            return REASON_FORCE
-        positional = [a for a in rest if not a.startswith("-")]
-        refspecs = positional[1:]
-        if any(r.startswith("+") for r in refspecs):
-            return REASON_FORCE
-        def on_protected() -> bool:
-            return (branch if (branch and not chdir) else current_branch(where)) in PROTECTED
-
-        if refspecs:
-            dests = {_dest(r) for r in refspecs}
-            if dests & PROTECTED or "" in dests or ("HEAD" in dests and on_protected()):
-                return REASON_MAIN  # "" is the matching refspec `:`, which pushes main too
-        elif "--all" in flags or "--mirror" in flags or on_protected():
-            return REASON_MAIN
-    return None
-
-
-def pre_push(lines: list[str]) -> str | None:
-    """git pre-push input: `<local ref> <local sha> <remote ref> <remote sha>` per line."""
-    for line in lines:
-        parts = line.split()
-        if len(parts) == 4 and parts[2].removeprefix("refs/heads/") in PROTECTED:
-            return REASON_MAIN
-    return None
-
-
-def main(argv: list[str]) -> int:
-    if argv[:1] == ["--check"]:
-        reason = check(" ".join(argv[1:]))
-        if reason:
-            print(reason, file=sys.stderr)
-            return 1
-        return 0
-    if argv[:1] == ["--pre-push"]:
-        reason = pre_push(sys.stdin.read().splitlines())
-        if reason:
-            print(reason, file=sys.stderr)
-            return 1
-        return 0
-    raw = sys.stdin.read() or "{}"
-    try:
-        event = json.loads(raw)
-    except json.JSONDecodeError:
-        return 0
-    command = (event.get("tool_input") or {}).get("command", "")
-    reason = check(command, event.get("cwd"))
-    if reason:
-        print(reason, file=sys.stderr)
-        return 2
-    return 0
+def __getattr__(name: str) -> object:
+    """guard.check, guard.REASON_MAIN, …: the rules' own."""
+    return getattr(rules, name)
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(rules.main(sys.argv[1:]))
