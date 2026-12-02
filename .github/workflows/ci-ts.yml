@@ -47,7 +47,7 @@ on:
         type: boolean
         default: true
       pack:
-        description: Run `pnpm pack --dry-run` after the build (published packages).
+        description: Run `pnpm pack --dry-run` after the build (published packages; needs pnpm 10.26 or later).
         type: boolean
         default: false
 
