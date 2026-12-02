@@ -1,65 +1,56 @@
-# Contributing to Untern projects
+# Contributing to Untern repositories
 
-This guide applies to every repository in the
-[`unternai`](https://github.com/unternai) organization that does not ship its own `CONTRIBUTING.md`.
+This guide applies to every repository in the [`UnternAI`](https://github.com/UnternAI) organization that has no
+`CONTRIBUTING.md` of its own. Team members also follow the org rules in `UnternAI/untern-org` `AGENTS.md`
+(naming, Linear, branches, releases, review); where the two differ, the org rules win.
 
-By participating you agree to follow our [Code of Conduct](https://github.com/unternai/.github/blob/main/CODE_OF_CONDUCT.md).
+By taking part you agree to follow our [Code of Conduct](https://github.com/UnternAI/.github/blob/HEAD/CODE_OF_CONDUCT.md).
 
 ## Before you start
 
-- Security issues: never open a public issue. Follow our [Security Policy](https://github.com/unternai/.github/blob/main/SECURITY.md).
-- Questions and help: see [SUPPORT.md](https://github.com/unternai/.github/blob/main/SUPPORT.md).
-- Bugs and feature ideas: search existing issues first, then open a new one with the issue forms. For anything
-  larger than a small fix, open an issue and agree on the approach before writing code.
+- Security issues: never open a public issue. Follow our [Security Policy](https://github.com/UnternAI/.github/blob/HEAD/SECURITY.md).
+- Questions and help: see [SUPPORT.md](https://github.com/UnternAI/.github/blob/HEAD/SUPPORT.md).
+- Team members: take the Linear issue (team `UNT`) before you write code, and do not start one that someone else
+  has taken.
+- Everyone else: search existing issues first, then open one with the issue forms. For anything larger than a small
+  fix, agree on the approach in the issue before writing code.
 
 ## Making a change
 
-1. Fork the repository (external contributors) or create a branch (organization members). Branch names such as
-   `fix/short-description` or `feat/short-description`.
-2. Keep each pull request focused on one logical change. Add or update tests and documentation with the code.
-3. Run the project's checks locally before pushing. For our Python projects this is usually:
+1. Branch from the default branch, `dev` in almost every repository (fork the repository first if you are not a
+   member): `git switch dev && git pull && git switch -c feat/UNT-<n>-<slug>` (or `fix/`, `docs/`, `chore/`).
+2. Keep each pull request to one topic. Add or update tests and documentation with the code.
+3. Run the repository's check command before you push: `make check`, or the commands in its `README.md`. For our
+   Python repositories this is usually:
 
    ```sh
-   uv sync
+   uv sync --locked
    uv run ruff check .
    uv run ruff format --check .
    uv run pytest
    ```
 
-   For TypeScript projects: `pnpm install`, `pnpm lint`, `pnpm typecheck`, `pnpm test`.
-4. Open a pull request and fill in the template. Link the issue it resolves (for example `Closes #123`).
-5. Target `dev` (see below). A required status check named `ci` must pass, and review conversations must be resolved, before a pull
-   request can be merged. Pull requests are squash-merged, so the pull request title becomes the commit
-   message. Write it in the imperative mood, for example `Fix token refresh race`.
+   For TypeScript repositories: `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test`.
+4. Team members: review your diff with `coderabbit review --agent --include-untracked` and fix what it finds.
+5. Open the pull request into the default branch and fill in the template. Link the work it closes:
+   `Closes UNT-<n>` for a Linear issue, `Closes #<n>` for a GitHub issue.
+6. Before the merge, the required check `ci` passes and every review thread is resolved. Codex and CodeRabbit review
+   each pull request under the Code Review Rules at the end of the repository's `AGENTS.md`: a P0 blocks the merge,
+   and each P1 gets a fix or a reason in its thread.
+7. Pull requests are squash-merged, so the title becomes the commit message. Write it as a
+   [Conventional Commit](https://www.conventionalcommits.org/) in the imperative mood, for example
+   `fix(auth): refresh the token once per request`. Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`.
+   The release workflow reads them to pick the next version.
 
-## Branches: `dev`, then `main`
+## Branches and releases
 
-Every repository with CI has two long-lived branches:
+`dev` takes every pull request; merging into it runs no CI or deploy. `main` holds released code and takes only the
+release pull request `dev` → `main`, merged with a merge commit, and hotfixes. Merging into `main` runs the release
+workflow: next version, `CHANGELOG.md`, tag and GitHub Release. Deploys run from the tag.
 
-| Branch | What it is | Who merges into it |
-|---|---|---|
-| `dev` (default) | Integration. Every feature or fix PR targets it. | Any member, once `ci` passes |
-| `main` | Released code. A push here deploys or releases (for example untern.ai through Cloudflare Pages; tags `v*` publish packages). | Only a release PR from `dev` |
+Hotfix: branch from `main`, open the pull request into `main`, then a pull request from `main` into `dev` the same day.
 
-How it runs:
-
-1. Branch from `dev`, open the PR against `dev` (the default, so `gh pr create` does it). CI runs once on the PR.
-2. Merging into `dev` starts no CI or deploy run. Merge as soon as the PR is green; batch freely.
-3. When `dev` holds something worth shipping (usually once a day, or when a fix is urgent), open one release PR
-   `dev` → `main`. CI runs on it once, and the push to `main` deploys. Merge it with a merge commit (not squash), so
-   `dev` and `main` keep the same history and the next release PR shows only new work.
-4. Hotfix: branch from `main`, PR into `main`, then merge `main` back into `dev`.
-
-Why: merging every PR straight into `main` ran CI and a deploy for each one. With `dev`, each change is checked once
-on its PR, and `main` builds and deploys once per release.
-
-Repositories that already had their own integration branch keep it (for example `untern-jobs-radar` uses
-`staging`). Forks of upstream projects follow their upstream flow.
-
-## Commit and pull request titles
-
-We recommend [Conventional Commits](https://www.conventionalcommits.org/) style titles (`feat:`, `fix:`, `docs:`,
-`chore:`, `refactor:`, `test:`), since the squashed pull request title is what ends up in the history.
+The full flow is in `UnternAI/untern-org` `AGENTS.md` section 3.
 
 ## AI-assisted contributions
 

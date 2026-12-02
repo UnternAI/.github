@@ -1,13 +1,17 @@
 ## Untern
 
-Untern builds _[one-sentence description of what Untern does and for whom — replace before publishing]_.
+Untern builds production AI systems: document AI, computer vision, LLM agents and robotics, on cloud, hybrid,
+edge or VPC.
+
+The "Un" in Untern carries two meanings: unlimited, no ceiling on what the work can reach; and "no", no to the
+limits others accept.
 
 - Website: [untern.ai](https://untern.ai)
-- Careers: [untern.ai/careers](https://untern.ai/careers)
-- Security: report vulnerabilities privately to [security@untern.ai](mailto:security@untern.ai); see our
-  [security policy](https://github.com/unternai/.github/blob/main/SECURITY.md)
-- Community: [Code of Conduct](https://github.com/unternai/.github/blob/main/CODE_OF_CONDUCT.md) ·
-  [Contributing](https://github.com/unternai/.github/blob/main/CONTRIBUTING.md) ·
-  [Support](https://github.com/unternai/.github/blob/main/SUPPORT.md)
+- Contact: [contacts@untern.ai](mailto:contacts@untern.ai)
+- Security: report a vulnerability privately, never in a public issue. See the
+  [security policy](https://github.com/UnternAI/.github/blob/HEAD/SECURITY.md).
+- Community: [Code of Conduct](https://github.com/UnternAI/.github/blob/HEAD/CODE_OF_CONDUCT.md) ·
+  [Contributing](https://github.com/UnternAI/.github/blob/HEAD/CONTRIBUTING.md) ·
+  [Support](https://github.com/UnternAI/.github/blob/HEAD/SUPPORT.md)
 
-Most of our work happens in private repositories. Our public projects are pinned below.
+Most of our repositories are private.

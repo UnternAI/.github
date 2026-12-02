@@ -1,15 +1,15 @@
-# `unternai/.github`: shared org configuration
+# `UnternAI/.github`: shared org configuration
 
 A special public GitHub repo: GitHub applies its content to the whole org. Anyone on the internet can read it, so
-put nothing secret or internal here. Member-only content lives in `unternai/.github-private`.
+put nothing secret or internal here. Member-only content lives in `UnternAI/.github-private`.
 
 ## What is here
 
 | Path | Effect |
 |---|---|
-| `profile/README.md` | Public org profile, shown to everyone at `github.com/unternai` |
+| `profile/README.md` | Public org profile, shown to everyone at `github.com/UnternAI` |
 | `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md` | Default community health files for every org repo that has no file of the same kind |
-| `.github/ISSUE_TEMPLATE/` (`bug_report.yml`, `feature_request.yml`, `config.yml`) | Default issue forms; blank issues off, contact links added (security, support, conduct) |
+| `.github/ISSUE_TEMPLATE/` (`bug_report.yml`, `feature_request.yml`, `config.yml`) | Default issue forms; blank issues off; contact links to Linear (members), security, support and conduct |
 | `.github/pull_request_template.md` | Default PR template |
 | `workflow-templates/` (`ci-python`, `ci-ts`, `release` + `*.properties.json`) | Thin callers of the workflows below, shown under Actions → New workflow in every org repo. Copy one, replace `<commit-sha>` and `vX.Y.Z` |
 | `.github/workflows/reusable-python-ci.yml` | Reusable workflow (`on: workflow_call`) for Python CI: `uv sync --locked`, ruff check, ruff format --check, pyright (opt-in `pyright: true`), pytest; `working-directory` input |
@@ -22,15 +22,14 @@ put nothing secret or internal here. Member-only content lives in `unternai/.git
 ## GitHub behavior to know (checked on docs.github.com, 2026-11)
 
 - Default community health files apply to every org repo, private ones included, when the repo has no file of the
-  same kind (in `.github/`, the root or `docs/`). The `.github` repo must be public.
+  same kind (in `.github/`, the root or `docs/`). The `.github` repo must be public. Links to these files use
+  `blob/HEAD/` (the default branch, `dev`), not `blob/main/`, which changes only with a release PR.
   Source: [Creating a default community health file](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file).
 - Issue templates are all or nothing: if a repo has its own valid `.github/ISSUE_TEMPLATE/`, the whole default
   folder here is ignored (`config.yml` included).
 - Labels used in an issue form must exist in both the `.github` repo and the repo using the template. The two forms
-  here use `type/bug` and `type/feature` from `templates/labels.json` (bootstrap phase 4 creates the labels in every
-  repo, `.github` included). If you change the label set, keep these two labels or edit `labels:` in the forms. A repo
-  created after bootstrap (from a template too) has only GitHub's default labels: run bootstrap again or
-  `gh label clone unternai/.github --repo unternai/<repo>`.
+  here use `type/bug` and `type/feature`. A repo that lacks them gets them with
+  `gh label clone UnternAI/.github --repo UnternAI/<repo>`.
 - An org cannot have a default `LICENSE`. Each public repo adds its own `LICENSE`.
 - Org profile: the public README is `profile/README.md` in the public `.github` repo; the member-only README is
   `profile/README.md` in the private `.github-private` repo. Signed-in members see the member version by default.
@@ -103,7 +102,8 @@ uvx --with shellcheck-py --from actionlint-py==1.7.12.25 actionlint \
 python3 -m unittest discover -s tests
 ```
 
-## After replacing the placeholders
+## Contact address
 
-Replace the description sentence in `profile/README.md`, check that the `security@`, `conduct@` and `support@`
-addresses exist (see `docs/03-email-identity/`), and turn on Private vulnerability reporting for public repos.
+The public files name one address, `contacts@untern.ai`, the one untern.ai publishes. Mail to an `@untern.ai`
+address without a routing rule is rejected, so create the route before a file here names a new address (for example
+`security@`). Turn on private vulnerability reporting in any repo that becomes public: `SECURITY.md` offers it.
