@@ -198,7 +198,7 @@ class _Word:
         self.body: _Word | None = None
 
     def lit(self, text: str, quoted: bool) -> None:
-        if text:
+        if text or quoted:  # "" is an argument
             self.parts.append(("lit", text, quoted))
 
 
@@ -232,6 +232,14 @@ _OPERATORS = sorted(
     reverse=True,
 )
 _REDIRECTS = {"&>>", "&>", "<<<", "<<-", "<<", "<>", "<&", ">&", ">>", ">|", "<", ">"}
+
+
+class _Redirect(str):
+    """A redirection operator with the descriptor written before it (`3` in `3<notes.txt`)."""
+
+    fd = ""
+
+
 _PLAIN = re.compile(r"[^ \t\n\r\f\v'\"\\$`|&;()<>\x00]+")
 _DQ_PLAIN = re.compile(r"[^\"\\$`\x00]+")
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -270,6 +278,7 @@ class _Lexer:
     def __init__(self, text: str) -> None:
         self.s, self.i = text, 0
         self.heredocs: list[tuple[_Word, bool]] = []
+        self.raw = False  # reading a heredoc delimiter: $ and backticks are plain text
 
     def tokens(self, close: bool = False) -> list:
         """Tokens up to the end of the text or, with close, up to the `)` that ends a `$(`."""
@@ -313,20 +322,25 @@ class _Lexer:
                     finish()
                     self.i += 1
                     return out
+                tok = op
                 if (
                     op in _REDIRECTS
                     and word is not None
                     and all(k == "lit" and not q and str(v).isdigit() for k, v, q in word.parts)
                 ):
+                    tok = _Redirect(op)
+                    tok.fd = "".join(str(v) for _, v, _ in word.parts)
                     word = None  # the 2 in 2>&1
                 finish()
                 delim_for = op if op in ("<<", "<<-") else ""
-                out.append(op)
+                out.append(tok)
                 self.i += len(op)
                 depth += (op == "(") - (op == ")")
             else:
                 word = word or _Word()
+                raw, self.raw = self.raw, bool(delim_for)
                 self._part(word)
+                self.raw = raw
         finish()
         return out
 
@@ -340,6 +354,7 @@ class _Lexer:
             self.i = end + 1
         elif c == '"':
             self.i += 1
+            word.lit("", True)
             self._double(word, '"')
         elif c == "\\":
             word.lit(s[i + 1 : i + 2], True)
@@ -385,7 +400,11 @@ class _Lexer:
     def _dollar(self, word: _Word, quoted: bool) -> None:
         s, i = self.s, self.i
         nxt = s[i + 1 : i + 2]
-        if s.startswith("$((", i):  # arithmetic: no command, value unknown
+        if self.raw and not (nxt in ("'", '"') and not quoted):  # <<$END: the delimiter is `$END`
+            end = self._skip(i + 1, nxt, ")" if nxt == "(" else "}") if nxt in ("(", "{") else i + 1
+            word.lit(s[i:end], quoted)
+            self.i = end
+        elif s.startswith("$((", i):  # arithmetic: no command, value unknown
             self.i = self._skip(i + 1, "(", ")")
             word.parts.append(("unk", None, quoted))
         elif nxt == "(":
@@ -435,6 +454,10 @@ class _Lexer:
         return j
 
     def _backtick(self, word: _Word, quoted: bool) -> None:
+        if self.raw:  # in a heredoc delimiter
+            word.lit("`", quoted)
+            self.i += 1
+            return
         s, j, buf = self.s, self.i + 1, []
         while j < len(s) and s[j] != "`":
             if s[j] == "\\" and s[j + 1 : j + 2] in ("`", "\\", "$"):
@@ -501,6 +524,7 @@ _UNMARK = str.maketrans(
     {"\ue000": "{", "\ue001": ",", "\ue002": "}", "\ue005": "*", "\ue006": "?", "\ue007": "["}
 )
 _SLOT = re.compile("[\ue100-\ue1ff]")
+_MARKER = re.compile("[\ue000-\ue1ff]")  # the marks and slots above, when the input itself has them
 _RANGE = re.compile(r"[^.]+\.\.[^.]+(\.\.[^.]+)?")
 
 
@@ -543,7 +567,7 @@ def _expand(word: _Word, st: _State) -> list[_Arg]:
     template, values = [], []
     for n, (kind, value, quoted) in enumerate(word.parts):
         if kind == "lit":
-            text = str(value)
+            text = _MARKER.sub(UNKNOWN, str(value))
             if n == 0 and not quoted and text.startswith("~"):  # ~ and ~user
                 head, sep, tail = text.partition("/")
                 template.append(_expanduser(head))
@@ -567,6 +591,8 @@ def _expand(word: _Word, st: _State) -> list[_Arg]:
             )
         if kind == "sub" and text is not None:
             text = text.rstrip("\n")
+        if text is not None:
+            text = _MARKER.sub(UNKNOWN, text)
         template.append(chr(0xE100 + len(values)))
         if text is None:
             values.append((UNKNOWN, not quoted))
@@ -762,7 +788,7 @@ def _walk(tokens: list, st: _State, stdin: str | None = None) -> tuple[str | Non
     # side prints), or fed by <<, <<<, < file, < <( … ) or <&n; otherwise what `exec <` set (None:
     # the tool's own stdin).
     redirect, piped, fed, last = "", stdin, _MISSING, None
-    writes: list[tuple[str, str]] = []  # (operator, path) of > and >> redirections
+    writes: list[tuple[str, str, bool]] = []  # (operator, path, gets stdout) of > and >>, …
     for tok in [*tokens, ";"]:
         if isinstance(tok, _Word):
             feeds += tok.feeds
@@ -775,7 +801,10 @@ def _walk(tokens: list, st: _State, stdin: str | None = None) -> tuple[str | Non
             if reason:
                 return reason, None
             target = _text(tok, st) if redirect not in ("<<", "<<-") else ""
-            if redirect in ("<<", "<<-"):
+            fd = getattr(redirect, "fd", "") or ("0" if "<" in redirect else "1")
+            if fd != "0":
+                pass  # 3<notes.txt opens another descriptor: stdin stays
+            elif redirect in ("<<", "<<-"):
                 fed = _text(tok.body, st) if tok.body is not None else None
             elif redirect == "<<<":
                 fed = target + "\n"
@@ -787,7 +816,7 @@ def _walk(tokens: list, st: _State, stdin: str | None = None) -> tuple[str | Non
             if redirect in (">", ">|", ">>", "&>", "&>>", "<>") or (
                 redirect == ">&" and not target.isdigit()
             ):
-                writes.append((redirect, target))
+                writes.append((redirect, target, fd == "1"))
             redirect = ""
             continue
         if tok in _REDIRECTS:
@@ -807,9 +836,13 @@ def _walk(tokens: list, st: _State, stdin: str | None = None) -> tuple[str | Non
             if reason:
                 return reason, None
             last = out
-        for op, path in writes:  # echo … > x.sh; bash x.sh
-            key, before = _key_path(st, path), _file(st, path) if op in (">>", "&>>") else ""
-            st.files[key] = UNKNOWN if out is None or before == UNKNOWN else (before or "") + out
+        for op, path, stdout in writes:  # echo … > x.sh; bash x.sh (2> and <> get no stdout)
+            key, before = _key_path(st, path), _file(st, path) if op in (">>", "&>>", "<>") else ""
+            st.files[key] = (
+                UNKNOWN
+                if out is None or before == UNKNOWN
+                else (before or "") + (out if stdout else "")
+            )
         for feed in feeds:  # tee >(sh), echo … > >(bash)
             reason = _walk(feed, st.copy(), UNKNOWN if out is None else out)[0]
             if reason:
@@ -1434,12 +1467,17 @@ def _dispatch(
         return None, re.sub(
             r"\\([nt\\])", lambda e: {"n": "\n", "t": "\t"}.get(e[1], e[1]), rest[0]
         )
-    elif name == "tee":  # tee x.sh <<< '…' writes the file and passes stdin on
-        st.files.update(
-            (_key_path(st, a), UNKNOWN if stdin is None else stdin)
+    elif name == "tee":  # tee x.sh <<< '…' writes the file and passes stdin on; -a appends
+        append = any(
+            len(a) > 2 and "--append".startswith(a) if a.startswith("--") else "a" in a[1:]
             for a in rest
-            if not a.startswith("-") and UNKNOWN not in a
+            if a.startswith("-")
         )
+        for a in rest:
+            if not a.startswith("-") and UNKNOWN not in a:
+                before = _file(st, a) if append else ""
+                unknown = stdin is None or UNKNOWN in (stdin, before)
+                st.files[_key_path(st, a)] = UNKNOWN if unknown else (before or "") + stdin
         return None, stdin
     elif name == "cat" and not any(
         a.startswith("-") and a != "-" for a in rest
@@ -1989,6 +2027,36 @@ def _xargs_options(rest: list[_Arg]) -> tuple[list[tuple[str, str | None]], int,
     return opts, i, doubt
 
 
+def _xargs_items(line: str, blanks: bool) -> list[str] | None:
+    """The items xargs reads from one input line without -0/-d: blanks end an item (not with -I),
+    '…' and "…" quote, a backslash escapes the next character. None for an unmatched quote (xargs
+    stops) or a backslash at the end of the line (the item goes on to the next line)."""
+    items: list[str] = []
+    cur: list[str] = []
+    started, quote, escaped = False, "", False
+    for c in line:
+        if escaped or (quote and c != quote):
+            cur.append(c)
+            escaped = False
+        elif quote:
+            quote = ""
+        elif blanks and c in " \t":
+            if started:
+                items.append("".join(cur))
+            cur, started = [], False
+        else:
+            started = True
+            if c == "\\":
+                escaped = True
+            elif c in "'\"":
+                quote = c
+            else:
+                cur.append(c)
+    if quote or escaped:
+        return None
+    return [*items, "".join(cur)] if started else items
+
+
 def _xargs(rest: list[_Arg], st: _State, stdin: str | None) -> str | None:
     """xargs runs its command once per batch of stdin words: all of them, -n or -L at a time, or one
     line per -I string. Batches it cannot work out (-s, -0, -d, -a, an option it does not know,
@@ -2016,18 +2084,21 @@ def _xargs(rest: list[_Arg], st: _State, stdin: str | None) -> str | None:
         i += next((k for k, a in enumerate(rest[i:]) if UNKNOWN not in a and _name(a) == "git"), 0)
     cmd = list(rest[i:]) or [_arg("echo")]
     batches: list = [None]  # None: words the guard cannot read
-    if known and per >= 0 and stdin is not None:
-        lines = [line for line in stdin.splitlines() if line.strip()]
+    rows = (
+        [_xargs_items(line, not repl) for line in stdin.splitlines() if line.strip()]
+        if known and per >= 0 and stdin is not None
+        else [None]
+    )
+    if None not in rows:
         if repl:
-            batches = [line.strip() for line in lines]
+            batches = ["".join(row).strip() for row in rows]
         elif by_line:
-            rows = [line.split() for line in lines]
             batches = [
                 [w for row in rows[k : k + (per or 1)] for w in row]
                 for k in range(0, len(rows), per or 1)
             ]
         else:
-            words = stdin.split()
+            words = [w for row in rows for w in row]
             batches = [
                 words[k : k + (per or len(words))]
                 for k in range(0, len(words), per or len(words) or 1)
@@ -2614,6 +2685,8 @@ def _git(
     )  # settings for this command only
     i = 0
     while i < len(args) and args[i].startswith("-"):
+        if args[i] == "--":
+            return None, None  # git refuses it before the subcommand: "unknown option: --"
         key, eq, value = args[i].partition("=") if args[i].startswith("--") else (args[i], "", "")
         i += 1
         if key in _GLOBAL_WITH_VALUE and not eq:
