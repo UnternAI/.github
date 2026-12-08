@@ -2,7 +2,7 @@
 
 Untern has adopted the [Contributor Covenant, version 3.0](https://www.contributor-covenant.org/version/3/0/code_of_conduct/)
 as the code of conduct for every repository, issue tracker, discussion, pull request and community space run by
-Untern (the `unternai` GitHub organization included).
+Untern (the `UnternAI` GitHub organization included).
 
 The full, authoritative text is the one published at the link above. Everyone who participates is expected to read
 it. In short, we expect participants to:
@@ -15,9 +15,10 @@ it. In short, we expect participants to:
 ## Reporting
 
 If you experience or witness behavior that violates the code of conduct, email
-[conduct@untern.ai](mailto:conduct@untern.ai). Reports are read only by the people responsible for enforcement, and
-we keep the identity of the reporter confidential. If a report concerns one of those people, they will not take part
-in handling it. We aim to acknowledge every report within 3 business days.
+[contacts@untern.ai](mailto:contacts@untern.ai) with a subject that starts with `Conduct:`. Reports are read only by
+the people responsible for enforcement, and we keep the identity of the reporter confidential. If a report
+concerns one of those people, they will not take part in handling it. We aim to acknowledge every report within 3
+business days.
 
 ## Enforcement
 

@@ -6,8 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report a bug.
-        **Do not report security vulnerabilities here** — see https://github.com/unternai/.github/blob/main/SECURITY.md.
+        Do not report security vulnerabilities here: follow https://github.com/UnternAI/.github/blob/HEAD/SECURITY.md.
         Never paste secrets, API keys, tokens or personal data.
   - type: textarea
     id: what-happened

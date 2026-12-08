@@ -6,12 +6,12 @@ Do not report security vulnerabilities through public GitHub issues, discussions
 
 Use one of these private channels instead:
 
-1. GitHub private vulnerability reporting (preferred for our public repositories): open the repository's
-   Security and quality tab (shield icon) and click Report a vulnerability. This creates a private draft
-   advisory visible only to you and the maintainers. See GitHub's guide:
-   [Privately reporting a security vulnerability](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/report-a-vulnerability/privately-reporting-a-security-vulnerability).
-2. Email [security@untern.ai](mailto:security@untern.ai) for anything else, including our hosted services at
-   `untern.ai`, or if the button above is not available.
+1. Email [contacts@untern.ai](mailto:contacts@untern.ai) with a subject that starts with `Security:`. This works
+   for every repository and for our hosted services at `untern.ai`.
+2. GitHub private vulnerability reporting, in a public repository that has it turned on: open the repository's
+   Security and quality tab and click Report a vulnerability. This creates a private draft advisory visible only
+   to you and the maintainers. See GitHub's guide:
+   [Privately reporting a security vulnerability](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/report-privately).
 
 Include as much of this as you can:
 
@@ -38,7 +38,7 @@ anonymous.
 
 ## Scope
 
-In scope: repositories in the [`unternai`](https://github.com/unternai) GitHub organization and services hosted
+In scope: repositories in the [`UnternAI`](https://github.com/UnternAI) GitHub organization and services hosted
 under `untern.ai`.
 
 Out of scope: findings from automated scanners without a demonstrated impact, denial-of-service and volumetric

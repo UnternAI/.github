@@ -1,0 +1,124 @@
+# Reusable TypeScript CI for pnpm repositories in the UnternAI org (packages, libraries, portals).
+#
+# Steps, as untern-ui and untern-common-ts run them today:
+#   pnpm install --frozen-lockfile (pnpm version from package.json "packageManager")
+#   lint       the repo's `lint` script (Biome or ESLint); without one, `biome ci .` or `eslint .`
+#   typecheck  the repo's `typecheck` script; without one, `tsc --noEmit`
+#   test       the repo's `test` script (Vitest); without one, `vitest run`
+#   build      the repo's `build` script
+#   pack       `pnpm pack --dry-run` (opt-in, for published packages)
+# Each step can be turned off with its input. A step that is on and finds nothing to run fails.
+#
+# Caller (see workflow-templates/ci-ts.yml):
+#
+#   jobs:
+#     ts:
+#       uses: UnternAI/.github/.github/workflows/ci-ts.yml@<commit SHA> # vX.Y.Z
+#     ci:                       # the single required status check
+#       needs: [ts]
+#       ...
+name: Reusable TypeScript CI
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: Node.js version for actions/setup-node.
+        type: string
+        default: "22"
+      working-directory:
+        description: Directory holding package.json and pnpm-lock.yaml, relative to the repository root.
+        type: string
+        default: "."
+      lint:
+        description: Run the lint step.
+        type: boolean
+        default: true
+      typecheck:
+        description: Run the type check step.
+        type: boolean
+        default: true
+      test:
+        description: Run the test step.
+        type: boolean
+        default: true
+      build:
+        description: Run the build step.
+        type: boolean
+        default: true
+      pack:
+        description: Run `pnpm pack --dry-run` after the build (published packages; needs pnpm 10.26 or later).
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  ts-ci:
+    name: ts-ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm (version from package.json "packageManager")
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: ${{ inputs.working-directory }}/package.json
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: pnpm
+          cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
+
+      - name: Install dependencies (lockfile must be up to date)
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint (Biome or ESLint)
+        if: inputs.lint
+        run: |
+          if jq -e '.scripts.lint' package.json > /dev/null; then
+            pnpm run lint
+          elif [ -f biome.json ] || [ -f biome.jsonc ]; then
+            pnpm exec biome ci .
+          elif compgen -G 'eslint.config.*' > /dev/null; then
+            pnpm exec eslint .
+          else
+            echo "::error::No lint script, biome.json or eslint.config.* found. Add one, or set lint: false."
+            exit 1
+          fi
+
+      - name: Type check (tsc)
+        if: inputs.typecheck
+        run: |
+          if jq -e '.scripts.typecheck' package.json > /dev/null; then
+            pnpm run typecheck
+          else
+            pnpm exec tsc --noEmit
+          fi
+
+      - name: Test (Vitest)
+        if: inputs.test
+        run: |
+          if jq -e '.scripts.test' package.json > /dev/null; then
+            pnpm run test
+          else
+            pnpm exec vitest run
+          fi
+
+      - name: Build
+        if: inputs.build
+        run: pnpm run build
+
+      - name: Check package contents
+        if: inputs.pack
+        run: pnpm pack --dry-run

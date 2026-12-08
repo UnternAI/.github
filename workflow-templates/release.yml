@@ -1,0 +1,22 @@
+# Release on merge of the release PR dev -> main: calls UnternAI/.github release.yml (SemVer, CHANGELOG, tag,
+# GitHub Release, main synced into dev). Pin: replace <commit-sha> and vX.Y.Z with the latest release.
+name: Release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      bump: { type: choice, options: [auto, patch, minor, major], default: auto }
+permissions: { contents: read }
+concurrency: { group: release, cancel-in-progress: false } # never stop a release half way
+
+jobs:
+  release:
+    permissions: { contents: write }
+    uses: UnternAI/.github/.github/workflows/release.yml@<commit-sha> # vX.Y.Z
+    with:
+      bump: ${{ inputs.bump || 'auto' }}
+      private-deps-app-client-id: ${{ vars.PRIVATE_DEPS_APP_CLIENT_ID }} # Python with private git deps only
+    secrets:
+      PRIVATE_DEPS_APP_PRIVATE_KEY: ${{ secrets.PRIVATE_DEPS_APP_PRIVATE_KEY }}
+  # Image and deploy jobs chain here, in the same run: needs: release, if: needs.release.outputs.tag != ''
