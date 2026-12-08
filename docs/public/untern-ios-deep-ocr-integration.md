@@ -29,7 +29,7 @@ This is not a pitch for yet another OCR scanner. Apple Live Text already handles
 5. It copies a confident text block to clipboard. If multiple candidate blocks exist, offer a clear **Select Text** fallback instead of silently copying unrelated content.
 6. User pastes in the original app. If Untern Keyboard is already active, “Insert Latest OCR” can place it directly into the input field.
 
-**Shortcut-only prototype, before building Untern:** `Take Screenshot → Extract Text from Image → Copy to Clipboard`. Assign it manually to Back Tap. This prototype OCRs the **whole screenshot** and has no selection step, so it does **not** solve region selection yet and is not safe for real use with account, payment or other sensitive content: test it only on non-sensitive screenshots. iPhone screenshots can be saved to the photo library by default, so the prototype must also verify whether the capture is retained and, if so, add a delete step (with its permission and confirmation prompts) or treat the capture as stored. App switching, screenshot availability and permission prompts must be tested on real iPhones.
+**Shortcut-only prototype, before building Untern:** `Take Screenshot → Extract Text from Image → Copy to Clipboard`. Assign it manually to Back Tap. This prototype OCRs the **whole screenshot** and has no selection step, so it does **not** solve region selection yet and is not safe for real use with account, payment or other sensitive content: test it only on non-sensitive screenshots. iPhone screenshots can be saved to the photo library by default, so the prototype must also verify whether the capture is retained and, if so, add a delete step (with its permission and confirmation prompts) and also clear it from Recently Deleted, or treat the capture as stored. App switching, screenshot availability and permission prompts must be tested on real iPhones.
 
 ### B. Photos
 
@@ -103,7 +103,7 @@ iOS App
 | P3 | Optional keyboard “Latest OCR → Insert” | Test input fields, secure fields, keyboard restrictions |
 | R&D | iOS 27+ ScreenCaptureKit session | Validate consent, background capture, IPC, privacy, battery, review |
 
-**Suggested targets (not measured results):** median trigger-to-clipboard <1.5s on a specified device; >95% successful copy on a defined test set; no persistent screenshot storage (the captured screenshot is deleted or never saved to the photo library); zero remote upload by default. Measure region accuracy separately from OCR text accuracy.
+**Suggested targets (not measured results):** median trigger-to-clipboard <1.5s on a specified device; >95% successful copy on a defined test set; no persistent screenshot storage (verified that the captured screenshot was never saved to the photo library, or was permanently removed, including from Recently Deleted, where a deleted photo normally stays for 30 days); zero remote upload by default. Measure region accuracy separately from OCR text accuracy.
 
 ## Competitive position
 
