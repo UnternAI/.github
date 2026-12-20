@@ -15,8 +15,8 @@ AI can move it.
 both transcripts against the conversation and the phone's tools, then decides whether to act, look something up or
 ask the user.
 
-- Result: Team TrustedAI, Untern's three co-founders and its lead engineer, won first place in the LifeMate track
-  at Zalo AI Challenge 2026. The final system scored 82.76 on the public leaderboard with cached ASR transcripts.
+- Result: Team TrustedAI, which includes Untern's three co-founders, won first place in the LifeMate track at
+  Zalo AI Challenge 2026. The final system scored 82.76 on the public leaderboard with cached ASR transcripts.
 - Run it: the code is public in
   [UnternAI/ZAIC2026-LifeMate](https://github.com/UnternAI/ZAIC2026-LifeMate#quick-start).
   `python -m unittest discover -s tests` runs its CPU unit tests without models, tokens or competition data.
