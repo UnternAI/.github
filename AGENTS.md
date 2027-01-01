@@ -38,8 +38,8 @@ Every reviewer of a pull request in the UnternAI org follows these rules: Codex,
 people. Source: UnternAI/untern-org `AGENTS.md`; `scripts/branch_rule.py` copies this block into every
 repo, so change it there.
 
-Report only findings worth a change, each with the file, the line and a concrete failure. Skip style that a
-formatter or linter catches, and skip praise.
+Report only findings worth a change, each with the file, the line and a concrete failure or cost. Skip
+style that a formatter or linter catches, and skip praise.
 
 P0, blocks the merge:
 - A check made to pass instead of fixed: an added `# noqa`, `# type: ignore`, `@ts-ignore`,
@@ -55,6 +55,24 @@ P1, fix before the merge or say in the PR why not:
 - New or changed behaviour without a test, or a test that cannot fail.
 - CI that runs on a push to `dev` or `main`, or a deploy that runs outside a `v*` tag or a manual dispatch.
 - A hard-coded UI string, `lang` attribute or currency, or language-specific logic outside a locale module.
+- A provider, model name, price, host or limit written in code that another deployment, customer or price
+  change would have to edit, or a second copy of such a value (untern-org `AGENTS.md` §0.13). A named
+  constant that none of them would change is not a finding.
+- An outgoing call without a timeout, a retry of a call that is not idempotent, or a fake or demo default that
+  production accepts (§0.11).
+- A new provider, language or customer added as an `if` on its name in shared code or in callers, or a new
+  abstraction with only one case that uses it; a protocol with one implementation and its test fake is fine
+  (§0.12).
 - A dependency version edited by hand, or a manifest change without its lockfile.
 - A name that breaks the `untern` naming rules.
+- Shared code (untern-org `AGENTS.md` §6), when the P0 item on product copies does not apply: product
+  code in a shared repo, duplication inside or between shared repos, coupling to a shared repo's
+  private API, a product workaround or runtime patch of a shared repo instead of a `Shared Need`, an
+  undocumented runtime patch of a third-party dependency in production code, a public contract changed
+  without a contract test, or a consumer's pinned tag changed by a PR whose topic is not bumping that
+  pin.
+
+P2, recommended: a maintainability or structure issue with a concrete future cost. Never report a
+technique (subclass, mixin, `setattr`, dynamic import, test monkeypatch, long file) without evidence of
+impact.
 <!-- /untern:review-rule -->
